@@ -2,6 +2,10 @@
 require_once __DIR__ . '/db.php';
 header('Content-Type: application/json');
 $a = $_POST['a'] ?? '';
+function filt(&$w, &$p) {
+    foreach (['hotel' => 'i."HotelName" = ?', 'unit' => 'i."HotelNumber" = ?'] as $k => $c) { $v = trim($_POST[$k] ?? ''); if ($v !== '') { $w[] = $c; $p[] = $v; } }
+    foreach (['from' => '>=', 'to' => '<='] as $k => $o) { $v = $_POST[$k] ?? ''; if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) { $w[] = 'i."DateReceived" ' . $o . ' ?'; $p[] = $v; } }
+}
 
 // An invoice is locked once its date falls inside a closed statement period
 function checkOpen($pdo, $id) {
@@ -16,12 +20,13 @@ try {
     switch ($a) {
         case 'list':
             $q = trim($_POST['q'] ?? ''); $p = [];
-            $w = 'COALESCE(i."BillingType", \'regular\') <> \'departure\'';
+            $w = 'TRUE';
             if ($q !== '') {
                 $w .= ' AND (CAST(i."InvoiceNumber" AS TEXT) LIKE ? OR i."HotelName" ILIKE ? OR TO_CHAR(i."DateReceived", \'YYYY-MM-DD\') LIKE ? OR CAST(i."Total" AS TEXT) LIKE ? OR EXISTS (SELECT 1 FROM lc_invoice_items t WHERE t.invoice_id = i.id AND (t."Code" ILIKE ? OR t."Description" ILIKE ?)))';
                 $p = array_fill(0, 6, "%$q%");
             }
-            $sql = 'SELECT i.id, i."InvoiceNumber" AS num, i."HotelName" AS hotel, i."HotelNumber" AS unit, i."DateReceived" AS dt, i."Total" AS total,
+            $f = []; filt($f, $p); if ($f) $w .= ' AND ' . implode(' AND ', $f);
+            $sql = 'SELECT i.id, COALESCE(i."BillingType", \'regular\') AS bt, i."DepCode" AS dep, i."InvoiceNumber" AS num, i."HotelName" AS hotel, i."HotelNumber" AS unit, i."DateReceived" AS dt, i."Total" AS total,
                     (SELECT COUNT(*) FROM lc_invoice_items t WHERE t.invoice_id = i.id) AS items,
                     EXISTS (SELECT 1 FROM lc_periods p WHERE p.is_closed AND p.end_date >= i."DateReceived") AS closed
                     FROM invoices i WHERE ' . $w . ' ORDER BY i."InvoiceNumber" DESC LIMIT 300';
@@ -72,6 +77,17 @@ try {
             $id = (int)($_POST['id'] ?? 0); checkOpen($pdo, $id);
             $pdo->prepare('DELETE FROM invoices WHERE id = ?')->execute([$id]);
             echo json_encode(['ok' => true]);
+            break;
+
+        case 'report':
+            $w = []; $p = []; filt($w, $p);
+            $s = $pdo->prepare('SELECT i.id, i."InvoiceNumber" AS num, i."HotelName" AS hotel, i."HotelNumber" AS unit, i."DateReceived" AS dt, i."Total" AS total, COALESCE(i."BillingType", \'regular\') AS bt, i."DepCode" AS dep FROM invoices i' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY i."HotelName", i."HotelNumber", i."DateReceived", i."InvoiceNumber"');
+            $s->execute($p);
+            $rows = $s->fetchAll(PDO::FETCH_ASSOC);
+            $t = $pdo->prepare('SELECT "Code" AS code, "Description" AS description, "Price" AS price, "Quantity" AS qty FROM lc_invoice_items WHERE invoice_id = ? ORDER BY id');
+            foreach ($rows as &$r) { $r['items'] = []; if ($r['bt'] !== 'departure') { $t->execute([$r['id']]); $r['items'] = $t->fetchAll(PDO::FETCH_ASSOC); } }
+            unset($r);
+            echo json_encode(['ok' => true, 'rows' => $rows]);
             break;
 
         default: throw new Exception('Unknown action.');

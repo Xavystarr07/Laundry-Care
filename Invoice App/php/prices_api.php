@@ -38,6 +38,17 @@ try {
             $s->execute([$_POST['code'] ?? '']);
             echo json_encode(['ok' => true, 'rows' => $s->fetchAll(PDO::FETCH_ASSOC)]);
             break;
+        case 'report':
+            $w = []; $p = []; filt($w, $p);
+            $s = $pdo->prepare('SELECT i.id, i."InvoiceNumber" AS num, i."HotelName" AS hotel, i."HotelNumber" AS unit, i."DateReceived" AS dt, i."Total" AS total, COALESCE(i."BillingType", \'regular\') AS bt, i."DepCode" AS dep FROM invoices i' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY i."HotelName", i."HotelNumber", i."DateReceived", i."InvoiceNumber"');
+            $s->execute($p);
+            $rows = $s->fetchAll(PDO::FETCH_ASSOC);
+            $t = $pdo->prepare('SELECT "Code" AS code, "Description" AS description, "Price" AS price, "Quantity" AS qty FROM lc_invoice_items WHERE invoice_id = ? ORDER BY id');
+            foreach ($rows as &$r) { $r['items'] = []; if ($r['bt'] !== 'departure') { $t->execute([$r['id']]); $r['items'] = $t->fetchAll(PDO::FETCH_ASSOC); } }
+            unset($r);
+            echo json_encode(['ok' => true, 'rows' => $rows]);
+            break;
+
         default: throw new Exception('Unknown action.');
     }
 } catch (Exception $e) {

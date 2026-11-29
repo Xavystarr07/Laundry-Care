@@ -13,11 +13,15 @@
     <h1>Saved invoices <span id="cnt">Loading…</span></h1>
     <div class="tools">
         <input class="in" id="q" placeholder="Search invoice no, hotel, date, amount or item…" autocomplete="off">
+        <select class="in" id="fH" style="flex:none;min-width:0;width:170px"></select>
+        <input class="in" id="fU" placeholder="Unit" style="flex:none;min-width:0;width:90px">
+        <input class="in" id="fF" type="date" title="From" style="flex:none;min-width:0;width:auto">
+        <input class="in" id="fT" type="date" title="To" style="flex:none;min-width:0;width:auto">
+        <button type="button" class="btn" id="rep">🖨️ Print report</button>
     </div>
     <div class="panel"><table class="mt" id="tb"></table></div>
 </main>
 <div class="modal" id="m" hidden><div class="mcard"><h2 id="mTitle"></h2><div id="mBody"></div><div class="mfoot" id="mFoot"></div></div></div>
-<script src="js/layout.js"></script>
 <script src="js/priceList.php"></script>
 <script src="js/lcData.php"></script>
 <script src="js/hotelData.js"></script>

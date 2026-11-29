@@ -19,13 +19,13 @@ function toast(m, bad) {
 }
 
 async function load() {
-    const r = await api('list', { q: $('#q').value.trim() });
+    const r = await api('list', { q: $('#q').value.trim(), ...F() });
     if (!r.ok) return toast(r.msg, true);
     $('#cnt').textContent = r.rows.length + ' invoice' + (r.rows.length === 1 ? '' : 's');
     $('#tb').innerHTML = r.rows.length
         ? '<thead><tr><th>Invoice</th><th>Hotel</th><th>Unit</th><th>Date</th><th>Items</th><th class="n">Total</th><th></th></tr></thead><tbody>' +
-          r.rows.map(x => `<tr data-id="${x.id}"><td><b>#${x.num}</b>${x.closed ? ' <em class="chip closed">Locked</em>' : ''}</td><td>${esc(x.hotel)}</td><td>${esc(x.unit)}</td><td>${x.dt.split('-').reverse().join('/')}</td><td>${x.items}</td><td class="n">${money(x.total)}</td>
-            <td class="acts"><button type="button" class="ib" data-a="edit" title="${x.closed ? 'View' : 'Edit'}">${x.closed ? IC.eye : IC.edit}</button><button type="button" class="ib" data-a="print" title="Reprint">${IC.print}</button>${x.closed ? '' : `<button type="button" class="ib del" data-a="del" title="Delete">${IC.trash}</button>`}</td></tr>`).join('') + '</tbody>'
+          r.rows.map(x => `<tr data-id="${x.id}"><td><b>#${x.num}</b>${x.bt === 'departure' ? ' <em class="chip">' + esc(x.dep || 'Departure') + '</em>' : ''}${x.closed ? ' <em class="chip closed">Locked</em>' : ''}</td><td>${esc(x.hotel)}</td><td>${esc(x.unit)}</td><td>${x.dt.split('-').reverse().join('/')}</td><td>${x.bt === 'departure' ? '—' : x.items}</td><td class="n">${money(x.total)}</td>
+            <td class="acts">${x.bt === 'departure' ? '' : `<button type="button" class="ib" data-a="edit" title="${x.closed ? 'View' : 'Edit'}">${x.closed ? IC.eye : IC.edit}</button><button type="button" class="ib" data-a="print" title="Reprint">${IC.print}</button>`}${x.closed ? '' : `<button type="button" class="ib del" data-a="del" title="Delete">${IC.trash}</button>`}</td></tr>`).join('') + '</tbody>'
         : '<tbody><tr><td class="empty">No invoices found</td></tr></tbody>';
 }
 
@@ -150,5 +150,50 @@ $('#mFoot').addEventListener('click', async e => {
 $('#m').addEventListener('click', e => { if (e.target.id === 'm') $('#m').hidden = true; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#m').hidden = true; });
 $('#q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+$('#fH').innerHTML = getHotelOptionsHTML('');
+const F = () => ({ hotel: $('#fH').value, unit: $('#fU').value.trim(), from: $('#fF').value, to: $('#fT').value });
+['#fH', '#fU', '#fF', '#fT'].forEach(s => $(s).addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); }));
+$('#rep').addEventListener('click', printReport);
+
+async function printReport() {
+    const r = await api('report', F());
+    if (!r.ok) return toast(r.msg, true);
+    if (!r.rows.length) return toast('Nothing matches those filters', true);
+    const dep = r.rows.filter(x => x.bt === 'departure'), reg = r.rows.filter(x => x.bt !== 'departure');
+    const dt = d => String(d).split('-').reverse().join('/'), m = n => 'R ' + Number(n).toFixed(2);
+    const sum = a => a.reduce((s, x) => s + Number(x.total), 0);
+    const f = F();
+    const sub = [f.hotel || 'All hotels', f.unit ? 'Unit ' + f.unit : 'All units', (f.from ? dt(f.from) : 'Start') + ' to ' + (f.to ? dt(f.to) : 'Today')].map(esc).join(' · ');
+    const depT = dep.length ? `<h3>Departures</h3><table><thead><tr><th>Invoice</th><th>Hotel</th><th>Unit</th><th>Date</th><th>Type</th><th class="n">Total</th></tr></thead><tbody>` +
+        dep.map(x => `<tr><td class="c">${x.num}</td><td>${esc(x.hotel)}</td><td>${esc(x.unit)}</td><td>${dt(x.dt)}</td><td>${esc(x.dep || 'Departure')}</td><td class="n"><b>${m(x.total)}</b></td></tr>`).join('') +
+        `<tr class="s"><td colspan="5">Departures total</td><td class="n">${m(sum(dep))}</td></tr></tbody></table>` : '';
+    const regT = reg.length ? `<h3>Regular billing</h3><table><thead><tr><th>Code</th><th>Description</th><th class="n">Unit Price</th><th class="n">Qty</th><th class="n">Total</th></tr></thead><tbody>` +
+        reg.map(x => `<tr class="h"><td colspan="5"><b>#${x.num}</b> · ${esc(x.hotel)} · Unit ${esc(x.unit)} · ${dt(x.dt)}<b style="float:right">${m(x.total)}</b></td></tr>` +
+            (x.items.length ? x.items.map(i => `<tr><td class="c">${esc(i.code)}</td><td>${esc(i.description)}</td><td class="n">${m(i.price)}</td><td class="n">${i.qty}</td><td class="n">${m(i.price * i.qty)}</td></tr>`).join('') : '<tr><td colspan="5">No item detail saved for this invoice</td></tr>')).join('') +
+        `<tr class="s"><td colspan="4">Regular total</td><td class="n">${m(sum(reg))}</td></tr></tbody></table>` : '';
+    const w = window.open('', '_blank', 'width=1000,height=800');
+    if (!w) return toast('Allow pop-ups to print', true);
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Report</title><style>
+@page{size:A4;margin:12mm}*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',Arial,sans-serif;color:#1B2533;font-size:12.5px;padding:8px 10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{height:8px;background:linear-gradient(90deg,#0D47A1,#2196F3);border-radius:4px;margin-bottom:18px}
+.h1{display:flex;justify-content:space-between}h1{font-size:26px;letter-spacing:3px;text-transform:uppercase;color:#111}
+.tag{font-size:10px;letter-spacing:2px;color:#1565C0;font-weight:700}.ct{text-align:right;line-height:1.6;color:#222}
+.t{margin:20px 0 6px;padding-bottom:8px;border-bottom:2px solid #111}h2{font-size:22px;letter-spacing:5px;font-weight:300;text-transform:uppercase}
+.sub{margin-bottom:14px;color:#5B6B7F;font-weight:700}h3{margin:16px 0 6px;font-size:13px;letter-spacing:2px;text-transform:uppercase}
+table{width:100%;border-collapse:collapse;margin-bottom:8px}thead{display:table-header-group}tr{page-break-inside:avoid}
+th{background:#111;color:#fff;padding:8px 10px;text-align:left;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+td{padding:7px 10px;border-bottom:1px solid #C9D6E6}.n{text-align:right}th.n{text-align:right}.c{font-family:Consolas,monospace;font-weight:700}
+tr.h td{background:#E8F1FB;border-left:4px solid #1565C0}tr.s td{background:#F3F3F3;font-weight:700}
+.g{margin-top:16px;margin-left:auto;width:280px;background:#0D47A1;color:#fff;border-radius:10px;padding:12px 16px;display:flex;justify-content:space-between;font-weight:700;page-break-inside:avoid}.g b{font-size:20px}
+</style></head><body><div class="bar"></div>
+<div class="h1"><div><h1>Laundry Care</h1><div class="tag">A FRESH START IN EVERY WASH</div></div>
+<div class="ct"><b style="color:#1565C0">www.laundrycare.co.za</b><br>062 283 9374<br>069 780 0340</div></div>
+<div class="t"><h2>Billing report</h2></div><div class="sub">${sub}</div>
+${depT}${regT}
+<div class="g"><span>GRAND TOTAL</span><b>${m(sum(r.rows))}</b></div>
+<script>addEventListener('load',()=>setTimeout(()=>{onafterprint=()=>close();print()},400))<\/script></body></html>`);
+    w.document.close();
+}
 load();
 })();
