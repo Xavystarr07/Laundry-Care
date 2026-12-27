@@ -17,6 +17,7 @@
         <input class="in" id="fU" placeholder="Unit" style="flex:none;min-width:0;width:90px">
         <input class="in" id="fF" type="date" title="From" style="flex:none;min-width:0;width:auto">
         <input class="in" id="fT" type="date" title="To" style="flex:none;min-width:0;width:auto">
+        <input class="in" id="fX" placeholder="Exclude invoice no's (e.g. 21068, 21070-21075)" title="Left out of the printed report" style="flex:none;min-width:0;width:270px">
         <button type="button" class="btn" id="rep">🖨️ Print report</button>
     </div>
     <div class="panel"><table class="mt" id="tb"></table></div>

@@ -249,6 +249,7 @@ window._pendingPopup = <?php echo json_encode($popup); ?>;
 <script src="js/typeform.js"></script>
 <script src="js/undoSave.js"></script>
 <script src="js/balance.js"></script>       <!-- checklist feature           -->
+<script src="js/scanImport.js"></script>
 
 </body>
 </html>

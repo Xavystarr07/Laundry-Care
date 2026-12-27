@@ -10,7 +10,7 @@ const IC = {
     trash: S('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'),
     print: S('<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>')
 };
-let cur = null, timer;
+let cur = null, timer, rowsById = {};
 
 function toast(m, bad) {
     const t = document.createElement('div');
@@ -21,11 +21,11 @@ function toast(m, bad) {
 async function load() {
     const r = await api('list', { q: $('#q').value.trim(), ...F() });
     if (!r.ok) return toast(r.msg, true);
-    $('#cnt').textContent = r.rows.length + ' invoice' + (r.rows.length === 1 ? '' : 's');
+    rowsById = Object.fromEntries(r.rows.map(x => [x.id, x])); $('#cnt').textContent = r.rows.length + ' invoice' + (r.rows.length === 1 ? '' : 's');
     $('#tb').innerHTML = r.rows.length
         ? '<thead><tr><th>Invoice</th><th>Hotel</th><th>Unit</th><th>Date</th><th>Items</th><th class="n">Total</th><th></th></tr></thead><tbody>' +
           r.rows.map(x => `<tr data-id="${x.id}"><td><b>#${x.num}</b>${x.bt === 'departure' ? ' <em class="chip">' + esc(x.dep || 'Departure') + '</em>' : ''}${x.closed ? ' <em class="chip closed">Locked</em>' : ''}</td><td>${esc(x.hotel)}</td><td>${esc(x.unit)}</td><td>${x.dt.split('-').reverse().join('/')}</td><td>${x.bt === 'departure' ? '—' : x.items}</td><td class="n">${money(x.total)}</td>
-            <td class="acts">${x.bt === 'departure' ? '' : `<button type="button" class="ib" data-a="edit" title="${x.closed ? 'View' : 'Edit'}">${x.closed ? IC.eye : IC.edit}</button><button type="button" class="ib" data-a="print" title="Reprint">${IC.print}</button>`}${x.closed ? '' : `<button type="button" class="ib del" data-a="del" title="Delete">${IC.trash}</button>`}</td></tr>`).join('') + '</tbody>'
+            <td class="acts">${x.bt === 'departure' ? `<button type="button" class="ib" data-a="editdep" title="${x.closed ? 'View' : 'Edit'}">${x.closed ? IC.eye : IC.edit}</button>` : `<button type="button" class="ib" data-a="edit" title="${x.closed ? 'View' : 'Edit'}">${x.closed ? IC.eye : IC.edit}</button><button type="button" class="ib" data-a="print" title="Reprint">${IC.print}</button>`}${x.closed ? '' : `<button type="button" class="ib del" data-a="del" title="Delete">${IC.trash}</button>`}</td></tr>`).join('') + '</tbody>'
         : '<tbody><tr><td class="empty">No invoices found</td></tr></tbody>';
 }
 
@@ -48,6 +48,7 @@ $('#tb').addEventListener('click', async e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const id = b.closest('tr').dataset.id;
     if (b.dataset.a === 'del') return del(id);
+    if (b.dataset.a === 'editdep') return openDep(id);
     if (!(await openInv(id))) return;
     if (b.dataset.a === 'print') return printSaved();
     $('#m').hidden = false; draw();
@@ -75,6 +76,24 @@ function draw() {
          ${add}<div class="mtot"><span>Total</span><b>${money(tot)}</b></div>`;
     $('#mFoot').innerHTML = ro ? '<button type="button" class="btn ghost" data-m="print">🖨️ Reprint</button><button type="button" class="btn ghost" data-m="close">Close</button>'
         : '<button type="button" class="btn red" data-m="del">Delete</button><button type="button" class="btn ghost" data-m="print">🖨️ Reprint</button><button type="button" class="btn ghost" data-m="close">Cancel</button><button type="button" class="btn" data-m="save">Save changes</button>';
+}
+
+function openDep(id) {
+    const x = rowsById[id]; if (!x) return;
+    cur = { dep: true, id: x.id, orig: x.num, num: String(x.num), hotel: x.hotel, unit: String(x.unit), date: x.dt, depCode: x.dep, closed: !!x.closed };
+    const ro = cur.closed, dis = ro ? 'disabled' : '';
+    let opts = getHotelOptionsHTML(cur.hotel);
+    if (!opts.includes(`value="${cur.hotel}" selected`)) opts = `<option value="${esc(cur.hotel)}" selected>${esc(cur.hotel)}</option>` + opts;
+    $('#mTitle').textContent = (ro ? 'Departure #' : 'Edit departure #') + cur.orig;
+    $('#mBody').innerHTML = (ro ? '<p class="note">This departure is on a closed statement. Reopen the statement to change it.</p>' : '') +
+        `<div class="mrow"><label>Invoice no<input class="in" id="eNum" maxlength="5" value="${esc(cur.num)}" ${dis}></label>
+         <label>Date received<input class="in" id="eDate" type="date" value="${cur.date}" ${dis}></label></div>
+         <div class="mrow"><label>Hotel<select class="in" id="eHot" ${dis}>${opts}</select></label>
+         <label>Unit<input class="in" id="eUnit" value="${esc(cur.unit)}" ${dis}></label></div>
+         <div class="mrow"><label>Departure type<select class="in" id="eDep" ${dis}>${Object.entries(DEP_PRICES).map(([c, d]) => `<option value="${esc(c)}"${c === cur.depCode ? ' selected' : ''}>${esc(c)} — ${esc(d.label)} (R${d.price.toFixed(2)})</option>`).join('')}</select></label></div>`;
+    $('#mFoot').innerHTML = ro ? '<button type="button" class="btn ghost" data-m="close">Close</button>'
+        : '<button type="button" class="btn red" data-m="del">Delete</button><button type="button" class="btn ghost" data-m="close">Cancel</button><button type="button" class="btn" data-m="save">Save changes</button>';
+    $('#m').hidden = false;
 }
 
 function printSaved() {
@@ -126,6 +145,7 @@ $('#mBody').addEventListener('input', e => {
     if (id === 'eDate') cur.date = e.target.value;
     if (id === 'eHot') cur.hotel = e.target.value;
     if (id === 'eUnit') cur.unit = e.target.value;
+    if (id === 'eDep') cur.depCode = e.target.value;
 });
 $('#mBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'eAdd') { e.preventDefault(); addItem(); } });
 $('#mBody').addEventListener('click', e => {
@@ -141,6 +161,11 @@ $('#mFoot').addEventListener('click', async e => {
     if (m === 'close') $('#m').hidden = true;
     if (m === 'print') printSaved();
     if (m === 'del' && await del(cur.id)) $('#m').hidden = true;
+    if (m === 'save' && cur.dep) {
+        const r = await api('update_dep', { id: cur.id, num: cur.num, hotel: cur.hotel, unit: cur.unit, date: cur.date, dep: cur.depCode });
+        if (!r.ok) return toast(r.msg, true);
+        $('#m').hidden = true; toast('Departure saved'); load(); return;
+    }
     if (m === 'save') {
         const r = await api('update', { id: cur.id, num: cur.num, hotel: cur.hotel, unit: cur.unit, date: cur.date, items: JSON.stringify(cur.items) });
         if (!r.ok) return toast(r.msg, true);
@@ -155,10 +180,22 @@ const F = () => ({ hotel: $('#fH').value, unit: $('#fU').value.trim(), from: $('
 ['#fH', '#fU', '#fF', '#fT'].forEach(s => $(s).addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); }));
 $('#rep').addEventListener('click', printReport);
 
+// "21068, 21070-21075" -> function that says whether an invoice number is excluded
+const excluded = () => {
+    const set = new Set(), ranges = [];
+    ($('#fX').value.match(/\d+\s*-\s*\d+|\d+/g) || []).forEach(t => {
+        const p = t.split('-').map(s => parseInt(s, 10));
+        if (p.length === 2) ranges.push([Math.min(...p), Math.max(...p)]); else set.add(p[0]);
+    });
+    return n => { n = Number(n); return set.has(n) || ranges.some(([a, b]) => n >= a && n <= b); };
+};
+
 async function printReport() {
     const r = await api('report', F());
     if (!r.ok) return toast(r.msg, true);
-    if (!r.rows.length) return toast('Nothing matches those filters', true);
+    const skip = excluded();
+    r.rows = r.rows.filter(x => !skip(x.num));
+    if (!r.rows.length) return toast('Nothing left to print after the filters and exclusions', true);
     const dep = r.rows.filter(x => x.bt === 'departure'), reg = r.rows.filter(x => x.bt !== 'departure');
     const dt = d => String(d).split('-').reverse().join('/'), m = n => 'R ' + Number(n).toFixed(2);
     const sum = a => a.reduce((s, x) => s + Number(x.total), 0);

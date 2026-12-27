@@ -9,7 +9,7 @@ function filt(&$w, &$p) {
 
 // An invoice is locked once its date falls inside a closed statement period
 function checkOpen($pdo, $id) {
-    $s = $pdo->prepare('SELECT EXISTS (SELECT 1 FROM lc_periods p WHERE p.is_closed AND p.end_date >= i."DateReceived") FROM invoices i WHERE i.id = ?');
+    $s = $pdo->prepare('SELECT EXISTS (SELECT 1 FROM lc_line_period lp JOIN lc_periods p ON p.id = lp.period_id WHERE lp.invoice_id = i.id AND p.is_closed) FROM invoices i WHERE i.id = ?');
     $s->execute([$id]);
     $r = $s->fetchColumn();
     if ($r === false) throw new Exception('Invoice not found.');
@@ -28,7 +28,7 @@ try {
             $f = []; filt($f, $p); if ($f) $w .= ' AND ' . implode(' AND ', $f);
             $sql = 'SELECT i.id, COALESCE(i."BillingType", \'regular\') AS bt, i."DepCode" AS dep, i."InvoiceNumber" AS num, i."HotelName" AS hotel, i."HotelNumber" AS unit, i."DateReceived" AS dt, i."Total" AS total,
                     (SELECT COUNT(*) FROM lc_invoice_items t WHERE t.invoice_id = i.id) AS items,
-                    EXISTS (SELECT 1 FROM lc_periods p WHERE p.is_closed AND p.end_date >= i."DateReceived") AS closed
+                    EXISTS (SELECT 1 FROM lc_line_period lp JOIN lc_periods p ON p.id = lp.period_id WHERE lp.invoice_id = i.id AND p.is_closed) AS closed
                     FROM invoices i WHERE ' . $w . ' ORDER BY i."InvoiceNumber" DESC LIMIT 300';
             $s = $pdo->prepare($sql); $s->execute($p);
             echo json_encode(['ok' => true, 'rows' => $s->fetchAll(PDO::FETCH_ASSOC)]);
@@ -36,7 +36,7 @@ try {
 
         case 'get':
             $s = $pdo->prepare('SELECT i.id, i."InvoiceNumber" AS num, i."HotelName" AS hotel, i."HotelNumber" AS unit, i."DateReceived" AS dt,
-                EXISTS (SELECT 1 FROM lc_periods p WHERE p.is_closed AND p.end_date >= i."DateReceived") AS closed FROM invoices i WHERE i.id = ?');
+                EXISTS (SELECT 1 FROM lc_line_period lp JOIN lc_periods p ON p.id = lp.period_id WHERE lp.invoice_id = i.id AND p.is_closed) AS closed FROM invoices i WHERE i.id = ?');
             $s->execute([(int)($_POST['id'] ?? 0)]);
             $inv = $s->fetch(PDO::FETCH_ASSOC);
             if (!$inv) throw new Exception('Invoice not found.');
@@ -70,6 +70,21 @@ try {
             $ins = $pdo->prepare('INSERT INTO lc_invoice_items (invoice_id, "Code", "Description", "Price", "Quantity", "LineTotal") VALUES (?,?,?,?,?,?)');
             foreach ($items as $it) $ins->execute([$id, $it['code'], $it['description'], $it['price'], $it['qty'], $it['line']]);
             $pdo->commit();
+            echo json_encode(['ok' => true]);
+            break;
+
+        case 'update_dep':
+            $id = (int)($_POST['id'] ?? 0); checkOpen($pdo, $id);
+            $num = (int)preg_replace('/\D/', '', $_POST['num'] ?? ''); $date = $_POST['date'] ?? '';
+            $hotel = trim($_POST['hotel'] ?? ''); $unit = trim($_POST['unit'] ?? ''); $dep = trim($_POST['dep'] ?? '');
+            if ($num < 1 || $num > 50000) throw new Exception('Invoice number must be between 1 and 50000.');
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) throw new Exception('Pick a valid date.');
+            if ($hotel === '' || $unit === '') throw new Exception('Hotel and unit are required.');
+            $pp = $pdo->prepare('SELECT price FROM lc_dep_types WHERE code = ?'); $pp->execute([$dep]);
+            $price = $pp->fetchColumn(); if ($price === false) throw new Exception('Pick a departure type.');
+            $c = $pdo->prepare('SELECT COUNT(*) FROM invoices WHERE "InvoiceNumber" = ? AND id <> ?'); $c->execute([$num, $id]);
+            if ($c->fetchColumn() > 0) throw new Exception("Invoice #$num already exists.");
+            $pdo->prepare('UPDATE invoices SET "InvoiceNumber"=?, "HotelName"=?, "HotelNumber"=?, "DateReceived"=?, "Total"=?, "DepCode"=? WHERE id=? AND "BillingType"=\'departure\'')->execute([$num, $hotel, $unit, $date, $price, $dep, $id]);
             echo json_encode(['ok' => true]);
             break;
 
