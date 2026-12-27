@@ -209,3 +209,9 @@ $('fuSave').onclick = () => fuPost(parseInt($('fuDays').value) || 0);
 $('fuClear').onclick = () => fuPost(0);
 $('fuCancel').onclick = () => fov.classList.remove('on');
 fov.addEventListener('click', e => { if (e.target === fov) fov.classList.remove('on'); });
+document.getElementById('reopenBtn')?.addEventListener('click', e => {
+    if (!confirm('Reopen this statement? The current open period will be merged back into it, and you will need to close it again with a new cut-off date.')) return;
+    fetch('php/reopen_period.php', { method: 'POST', body: new URLSearchParams({ id: e.target.dataset.id }) })
+        .then(r => r.json()).then(d => d.ok ? (location.href = 'monthly_statement.php') : alert(d.msg))
+        .catch(() => alert('Could not reopen. Check your connection.'));
+});

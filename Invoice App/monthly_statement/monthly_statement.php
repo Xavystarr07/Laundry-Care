@@ -56,7 +56,7 @@ $back = $dep ? '../departure_generator.php' : '../invoice_generator.php';
   <div class="bar noprint">
     <a class="btn ghost" href="monthly_statement.php">⟵ Statements</a>
     <a class="btn ghost" href="<?= $back ?>">Invoice</a>
-    <?php if (!$cur['is_closed']): ?><em class="chip open">Period still open</em><?php endif; ?>
+    <?php if (!$cur['is_closed']): ?><em class="chip open">Period still open</em><?php else: ?><button type="button" class="btn ghost" id="reopenBtn" data-id="<?= (int)$cur['id'] ?>">↺ Reopen</button><?php endif; ?>
     <button type="button" class="btn" id="fuelBtn" data-id="<?= (int)$cur['id'] ?>" data-days="<?= $fd ?>" data-rate="<?= $fr ?>">⛽ <?= $fd ? 'Edit fuel' : 'Add fuel' ?></button><span class="sp"></span>
     <button type="button" class="act pdf" onclick="window.print()"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></i>Print / Save PDF</button>
     <button type="button" class="act xls" id="xl"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg></i>Download Excel</button>
