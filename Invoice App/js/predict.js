@@ -69,7 +69,7 @@
             const c = (d.cands || []).find(x => inList(h, x.h));
             if (!c) return;
             const pct = Math.round((d.conf || 0) * 100);
-            if (c !== d.cands[0] || (d.conf || 0) < .7) {
+            if (false) {
                 if (typeof showPopup === 'function') showPopup('info', 'Best guess: ' + c.h + ', unit ' + c.u + ' (' + pct + '%).', 'Not sure. Please check.', 3500);
                 return;
             }
@@ -79,7 +79,7 @@
             manual = false;
             u.dispatchEvent(new Event('input', { bubbles: true }));
             if (typeof showPopup === 'function')
-                showPopup('info', 'Guessed ' + c.h + ', unit ' + c.u + ' (' + pct + '%).', 'Change it if it is wrong.', 3500);
+                if (!t.classList.contains('invalid')) showPopup('info', 'Guessed ' + c.h + ', unit ' + c.u + ' (' + pct + '%).', (d.conf || 0) < .7 ? 'Not sure. Please check.' : 'Change it if it is wrong.', 3500);
         }, 250);
     });
 })();

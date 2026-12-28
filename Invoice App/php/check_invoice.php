@@ -1,22 +1,26 @@
 <?php
 // php/check_invoice.php — Returns JSON: exists true/false for a given invoice number
 
-require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/../config.php';
 
 header('Content-Type: application/json');
 
 $raw    = trim($_GET['invoice_number'] ?? '');
 $number = intval(preg_replace('/\D/', '', $raw));
 
-if ($number < 1 || $number > 50000) {
+if (!isset($_GET['all']) && ($number < 1 || $number > 50000)) {
     echo json_encode(['exists' => false]);
     exit;
 }
 
 try {
     $dsn = "pgsql:host=" . DB_HOST . ";port=" . DB_PORT . ";dbname=" . DB_NAME;
-    $pdo = new PDO($dsn, DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $pdo = new PDO($dsn, DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_PERSISTENT => true]);
 
+    if (isset($_GET['all'])) {
+        echo json_encode(['used' => array_map('intval', $pdo->query('SELECT "InvoiceNumber" FROM invoices')->fetchAll(PDO::FETCH_COLUMN))]);
+        exit;
+    }
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM invoices WHERE "InvoiceNumber" = :num');
     $stmt->execute([':num' => $number]);
     $count = (int) $stmt->fetchColumn();

@@ -3,6 +3,10 @@
 //  White background always (print-safe), blue theme.
 // ============================================================
 
+function lcSig() {
+    return [document.getElementById('invoice_number'), ...document.querySelectorAll('#invoiceTable input, #invoiceTable select')].map(x => x.value).join('|');
+}
+
 function printInvoice() {
     if (typeof event !== 'undefined' && event) event.preventDefault();
 
@@ -245,4 +249,6 @@ function printInvoice() {
         </html>
     `);
     win.document.close();
+    window.lcPrinted = lcSig();
+    return win;
 }

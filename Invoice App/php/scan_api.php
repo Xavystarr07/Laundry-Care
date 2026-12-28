@@ -50,7 +50,7 @@ $system = "You read photos of Laundry Care \"LINEN CHECKLIST\" slips (South Afri
 
 if ($mode === 'regular') {
     $system .= "BODY OF SLIP: printed sections, each with a column of small boxes. A handwritten number inside a box is the quantity for the printed row at the same height. Blank boxes mean none: do NOT list them. "
-     . "A number can sit between two rows; if you cannot tell which row it belongs to, pick the likeliest and set unclear=true. Do not guess quantities you cannot read; set unclear=true instead.\n"
+     . "A number can sit between two rows; if you cannot tell which row it belongs to, pick the likeliest and set unclear=true. Never guess a quantity you cannot read: still list the row, with quantity 0 and unclear=true. If a digit could be two things (1 or 7, 4 or 9, 5 or 6, 0 or 6), set unclear=true.\n"
      . "COUNTING RULE (very important): STEP 1: for each section, count the handwritten numbers you can actually see inside its boxes and report that in section_marks. "
      . "STEP 2: each section has one tall box divided by horizontal lines into equal cells, ONE CELL PER PRINTED ROW, top cell = first printed row. For every handwritten number set cell_number = which cell of that box (counted from the top, 1 = top cell) it sits in. Count the horizontal lines of the box; do NOT rely on where the printed words appear, because photos are often tilted or stretched. Each handwritten number makes at most one item, and each cell at most one item, so a section never has more items than numbers counted. "
      . "Rows with no number beside them must be left out (e.g. if the Towels box shows only three numbers, one of the four towel rows is empty). NEVER copy a number to a neighbouring row to fill a gap. If unsure which row a number belongs to, report it once and set unclear=true.\n"
@@ -210,7 +210,7 @@ $items = [];
 if ($mode === 'regular') {
     foreach (($s['items'] ?? []) as $it) {
         $q = (int)($it['quantity'] ?? 0);
-        if ($q < 1) continue;
+        if ($q < 1 && empty($it['unclear'])) continue;
         $label = $it['label'] ?? ''; $code = strtoupper(trim($it['code'] ?? ''));
         $key = sec_key($it['section'] ?? ''); $cell = (int)($it['cell_number'] ?? 0);
         if ($key && $cell >= 1 && isset($ROWS[$key][$cell - 1])) {   // the cell count decides the row, not the AI's eyes
@@ -223,7 +223,7 @@ if ($mode === 'regular') {
         $items[] = [
             'section' => $key ?: ($it['section'] ?? ''), 'cell' => $cell, 'label' => $label, 'code' => $code,
             'description' => $code ? $prices[$code]['d'] : '', 'price' => $code ? $prices[$code]['p'] : 0,
-            'quantity' => min($q, 99), 'unclear' => !empty($it['unclear']), 'note' => $it['note'] ?? '',
+            'quantity' => max(0, min($q, 99)), 'unclear' => !empty($it['unclear']), 'note' => $it['note'] ?? '',
         ];
     }
 }
@@ -234,6 +234,10 @@ foreach ($items as $k => $it) $bySec[sec_key($it['section']) ?: strtoupper(trim(
 foreach ($bySec as $sec => $ks) if (isset($marks[$sec]) && count($ks) > $marks[$sec]) {
     foreach ($ks as $k) $items[$k]['unclear'] = true;
     $warnExtra[] = "$sec: " . count($ks) . ' items listed but only ' . $marks[$sec] . ' handwritten numbers seen. Check which rows really have a number.';
+}
+foreach ($marks as $sec => $n) {
+    $got = count($bySec[$sec] ?? []);
+    if ($got < $n) $warnExtra[] = "$sec: $n handwritten numbers seen but only $got items listed. Check the photo for a missed item.";
 }
 $seenCell = [];
 foreach ($items as $k => $it) if ($it['cell'] > 0) {

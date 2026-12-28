@@ -236,19 +236,20 @@ window._pendingPopup = <?php echo json_encode($popup); ?>;
 <script src="js/rowManager.js"></script>
 
 <script src="js/codeSearch.js"></script>      <!-- item code autocomplete      -->
-<script src="js/printInvoice.js"></script>    <!-- print function              -->
+<script src="js/printInvoice.js?v=2"></script>    <!-- print function              -->
 <script src="js/navigation.js"></script>      <!-- page navigation + guard     -->
 <script src="js/focusFlow.js"></script>       <!-- tab/enter focus flow        -->
 <script src="js/predict.js"></script>
 <script src="js/scrollObserver.js"></script>  <!-- scroll behaviour            -->
 <script src="js/invoiceFormat.js"></script>   <!-- invoice number formatting   -->
-<script src="js/saveInvoice.js"></script>     <!-- save button behaviour       -->
+<script src="js/saveInvoice.js?v=2"></script>     <!-- save button behaviour       -->
 <script src="js/imageInsert.js"></script>     <!-- image insert feature        -->
 <script src="js/themeSearch.js"></script>     <!-- theme/search feature        -->
 <script src="js/checklist.js"></script>
 <script src="js/typeform.js"></script>
 <script src="js/undoSave.js"></script>
 <script src="js/balance.js"></script>       <!-- checklist feature           -->
+<script src="js/offline.js"></script>
 <script src="js/scanImport.js"></script>
 
 </body>

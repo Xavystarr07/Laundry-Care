@@ -1,6 +1,6 @@
 <?php
 session_start();
-if (!empty($_POST['test_mode'])) register_shutdown_function(function () {
+if (!empty($_POST['test_mode']) || !empty($_POST['ajax'])) register_shutdown_function(function () {
     header_remove('Location'); http_response_code(200); header('Content-Type: application/json');
     echo json_encode($_SESSION['popup'] ?? null); unset($_SESSION['popup']);
 });

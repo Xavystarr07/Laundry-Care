@@ -177,11 +177,11 @@ function pump() {
 async function shrink(file) {
     try {
         const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-        const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+        const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
         const cv = document.createElement('canvas');
         cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
         cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-        return await new Promise(r => cv.toBlob(r, 'image/jpeg', .85));
+        return await new Promise(r => cv.toBlob(r, 'image/jpeg', .92));
     } catch (e) { return file; }
 }
 
@@ -253,7 +253,7 @@ function warnings(c) {
     c.warn.forEach(x => w.push(x));
     return w;
 }
-const cat = c => c.status === 'error' ? 'problem' : c.status !== 'done' ? 'wait' : c.saved ? 'saved' : errors(c).length ? 'problem' : warnings(c).length && !c.edited ? 'check' : 'ready';
+const cat = c => c.status === 'error' ? 'problem' : c.status !== 'done' ? 'wait' : c.saved ? 'saved' : errors(c).length ? 'problem' : (warnings(c).length && !c.edited) || c.items.some(i => i.unclear) ? 'check' : 'ready';
 const total = c => c.items.reduce((s, i) => s + (plFind(i.code)?.price || 0) * (i.qty || 0), 0);
 const unitOpts = h => (hotelUnitMap[h] || []).map(u => `<option value="${u}">`).join('');
 
@@ -312,7 +312,7 @@ function refresh(c, skipFooter) {
         el.querySelector('.sc-badge').textContent = label;
         const cb = el.querySelector('[data-f=include]'); cb.checked = c.include && !errs.length; cb.disabled = errs.length > 0;
         el.querySelectorAll('.sc-g [data-f]').forEach(i => i.classList.toggle('bad', errs.some(e => e.f === i.dataset.f)));
-        el.querySelector('.sc-iss').innerHTML = errs.map(e => `<div class="e">${esc(e.m)}</div>`).join('') + (c.saveErr ? `<div class="e">${esc(c.saveErr)}</div>` : '') + (c.edited ? '' : w.map(x => `<div class="w">${esc(x)}</div>`).join(''));
+        el.querySelector('.sc-iss').innerHTML = errs.map(e => `<div class="e">${esc(e.m)}</div>`).join('') + (c.saveErr ? `<div class="e">${esc(c.saveErr)}</div>` : '') + (c.edited && !c.items.some(i => i.unclear) ? '' : w.map(x => `<div class="w">${esc(x)}</div>`).join(''));
         if (!DEP) {
             el.querySelectorAll('.sc-it').forEach(row => {
                 const it = c.items[+row.dataset.i], p = plFind(it.code);
@@ -374,7 +374,7 @@ function onEdit(e) {
         if (DEP) { const a = getDepCodeForUnit(c.hotel, c.unit); if (a) { c.dep = a; el.querySelector('[data-f=dep]').value = a; } }
     } else if (f === 'dep') c.dep = t.value;
     c.edited = true; c.saveErr = '';
-    if (!errors(c).length) c.include = true;
+    if (!errors(c).length && !c.items.some(i => i.unclear)) c.include = true;
     if (f === 'inv') cards.forEach(o => o.status === 'done' && refresh(o, true));
     refresh(c);
 }
@@ -398,7 +398,7 @@ ov.addEventListener('click', async e => {
         case 'pick': $('#scFile').click(); break;
         case 'stop': stopped = true; cards.filter(x => x.status === 'queued').forEach(x => { x.status = 'error'; x.msg = 'Not read (stopped).'; mount(x); }); footer(); break;
         case 'filter': filter = b.dataset.k; footer(); break;
-        case 'all': cards.forEach(x => { if (x.status === 'done' && !x.saved && !errors(x).length) x.include = true; refresh(x, true); }); footer(); break;
+        case 'all': cards.forEach(x => { if (x.status === 'done' && !x.saved && cat(x) === 'ready') x.include = true; refresh(x, true); }); footer(); break;
         case 'zoom': lb.querySelector('img').src = b.src; lb.classList.add('on'); break;
         case 'retry': if (c) { c.status = 'queued'; stopped = false; mount(c); pump(); } break;
         case 'discard': if (c) { if (c.url) URL.revokeObjectURL(c.url); cards = cards.filter(x => x !== c); el.remove(); layout(); } break;

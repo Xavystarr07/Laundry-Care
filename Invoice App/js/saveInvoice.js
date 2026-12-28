@@ -9,6 +9,19 @@ document.addEventListener('DOMContentLoaded', function () {
     const form         = document.getElementById('invoiceForm');
     const saveBtn      = document.getElementById('saveInvoiceBtn');
     let lastCheckedVal = '';
+    let used = new Set();
+    fetch('php/check_invoice.php?all=1').then(r => r.json()).then(d => {
+        used = new Set(d.used || []);
+        const v = invoiceInput?.value || '';
+        if (v.length === 5 && used.has(+v)) warnDupe(v);
+    }).catch(() => {});
+
+    function warnDupe(number) {
+        isDuplicate = true;
+        invoiceInput.classList.add('invalid');
+        showPopup('dupe', `Invoice #${number} already exists!`, 'Type a different number.', 0, () => invoiceInput.value !== number);
+        setTimeout(() => { if (invoiceInput.value === number) { invoiceInput.focus(); invoiceInput.select(); } }, 150);
+    }
     window.lcTest = false;
     document.getElementById('testModeBtn')?.addEventListener('click', function () {
         window.lcTest = !window.lcTest;
@@ -33,9 +46,9 @@ document.addEventListener('DOMContentLoaded', function () {
             isDuplicate = false;
             invoiceInput.classList.remove('invalid');
 
-            if (val.length === 5 && val !== lastCheckedVal) {
+            if (val.length === 5) {
                 lastCheckedVal = val;
-                checkInvoiceExists(val);
+                if (used.has(+val)) warnDupe(val); else checkInvoiceExists(val);
             }
         });
     }
@@ -44,7 +57,10 @@ document.addEventListener('DOMContentLoaded', function () {
         fetch(`php/check_invoice.php?invoice_number=${encodeURIComponent(number)}`)
             .then(r => r.json())
             .then(data => {
-                if (data.exists) {
+                if (data.exists && invoiceInput.value === number) {
+                    warnDupe(number);
+                }
+                if (false) {
                     isDuplicate = true;
                     invoiceInput.classList.add('invalid');
                     showPopup(
@@ -133,6 +149,20 @@ document.querySelectorAll('#invoiceTable tr').forEach(r => {
     if (code) items.push({ code, description: r.querySelector('.description')?.value || '', price: r.querySelector('.price')?.value || 0, quantity: r.querySelector('.quantity')?.value || 0, total: r.querySelector('.total')?.value || 0 });
 });
 document.getElementById('itemsJson').value = JSON.stringify(items);
+            if (!window.lcTest && (typeof lcSig !== 'function' || window.lcPrinted !== lcSig())) {
+                e.preventDefault();
+                if (window.lcWaiting) return;
+                const win = printInvoice();
+                if (!win) return;
+                window.lcWaiting = true;
+                const timer = setInterval(() => {
+                    if (!win.closed) return;
+                    clearInterval(timer);
+                    window.lcWaiting = false;
+                    form.requestSubmit(saveBtn);
+                }, 200);
+                return;
+            }
             if (window.lcTest) {
                 e.preventDefault();
                 const fd = new FormData(form);
